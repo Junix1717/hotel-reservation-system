@@ -1,0 +1,64 @@
+name: hotel-reservas
+
+x-app: &app
+  build: .
+  image: hotel-reservas-app
+  environment:
+    DB_URL: jdbc:postgresql://db:5432/hotel
+    DB_USER: hotel
+    DB_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
+    JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+    interval: 3s
+    timeout: 3s
+    retries: 40
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hotel
+      POSTGRES_USER: hotel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      # Por TCP: durante la inicializacion el servidor temporal solo escucha en el socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hotel", "-d", "hotel"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app1:
+    <<: *app
+
+  app2:
+    <<: *app
+
+  gateway:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:80"
+    depends_on:
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./metricas/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+
+volumes:
+  datos:
