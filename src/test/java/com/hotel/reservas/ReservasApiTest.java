@@ -5,9 +5,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
+import com.hotel.reservas.reserva.LimpiezaDeVencidas;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +42,9 @@ class ReservasApiTest {
 	@Autowired
 	MeterRegistry metricas;
 
+	@Autowired
+	LimpiezaDeVencidas limpieza;
+
 	Api api;
 
 	@DynamicPropertySource
@@ -66,6 +73,9 @@ class ReservasApiTest {
 		assertThat(disponible(habitacion, LUNES, LUNES.plusDays(3))).isFalse();
 
 		String ruta = "/reservas/" + creada.cuerpo().get("id").asLong();
+		assertThat(creada.cuerpo().get("estado").asString()).isEqualTo("PENDIENTE");
+		assertThat(creada.cuerpo().get("segundosParaPagar").asLong()).isBetween(1L, 300L);
+		assertThat(api.pagar(ana, creada.cuerpo().get("id").asLong(), "APROBADO").estado()).isEqualTo(200);
 		assertThat(api.get(ruta, ana).cuerpo().get("estado").asString()).isEqualTo("CONFIRMADA");
 		assertThat(api.post(ruta + "/cancelar", ana, Map.of()).cuerpo().get("estado").asString())
 			.isEqualTo("CANCELADA");
@@ -115,7 +125,7 @@ class ReservasApiTest {
 				i -> api.reservar(tokens[i % 3], habitacion, LUNES, LUNES.plusDays(2)));
 
 		assertThat(codigos).isEqualTo(Map.of(201, 1, 409, 49));
-		assertThat(confirmadas(habitacion)).isEqualTo(1);
+		assertThat(activas(habitacion)).isEqualTo(1);
 		// Los 49 rechazos salieron del bloqueo: la segunda defensa no tuvo que actuar.
 		assertThat(rechazadas("restriccion")).isEqualTo(frenadasPorRestriccion);
 	}
@@ -133,6 +143,88 @@ class ReservasApiTest {
 			.hasMessageContaining("reserva_sin_cruces");
 	}
 
+	// --- Pagos
+
+	@Test
+	void unPagoRechazadoLiberaLaHabitacion() {
+		String ana = api.cliente("ana");
+		long habitacion = api.habitacionNueva();
+		long id = retener(ana, habitacion);
+
+		assertThat(api.pagar(ana, id, "RECHAZADO").estado()).isEqualTo(402);
+
+		assertThat(estado(ana, id)).isEqualTo("RECHAZADA");
+		assertThat(pagos(id)).containsExactly("RECHAZADO");
+		assertThat(disponible(habitacion, LUNES, LUNES.plusDays(2))).isTrue();
+		assertThat(api.pagar(ana, id, "APROBADO").estado()).isEqualTo(409);
+	}
+
+	@Test
+	void unaRetencionCaducadaLiberaLaHabitacionSinEsperarALaLimpieza() {
+		String ana = api.cliente("ana");
+		String luis = api.cliente("luis");
+		long habitacion = api.habitacionNueva();
+		long id = retener(ana, habitacion);
+		assertThat(api.reservar(luis, habitacion, LUNES, LUNES.plusDays(2)).estado()).isEqualTo(409);
+
+		agotarPlazo(id);
+
+		assertThat(disponible(habitacion, LUNES, LUNES.plusDays(2))).isTrue();
+		assertThat(api.pagar(ana, id, "APROBADO").estado()).isEqualTo(409);
+		assertThat(api.reservar(luis, habitacion, LUNES, LUNES.plusDays(2)).estado()).isEqualTo(201);
+		assertThat(estado(ana, id)).isEqualTo("VENCIDA");
+		assertThat(pagos(id)).isEmpty();
+	}
+
+	@Test
+	void laLimpiezaSoloVenceLasPendientesCaducadas() {
+		String ana = api.cliente("ana");
+		long caducada = retener(ana, api.habitacionNueva());
+		long vigente = retener(ana, api.habitacionNueva());
+		long pagada = retener(ana, api.habitacionNueva());
+		api.pagar(ana, pagada, "APROBADO");
+		agotarPlazo(caducada);
+		agotarPlazo(pagada);
+
+		limpieza.limpiar();
+
+		assertThat(estado(ana, caducada)).isEqualTo("VENCIDA");
+		assertThat(estado(ana, vigente)).isEqualTo("PENDIENTE");
+		assertThat(estado(ana, pagada)).isEqualTo("CONFIRMADA");
+	}
+
+	@Test
+	void cincuentaPagosSimultaneosCobranUnaVez() throws Exception {
+		String ana = api.cliente("ana");
+		long id = retener(ana, api.habitacionNueva());
+
+		Set<String> motivos = ConcurrentHashMap.newKeySet();
+		Map<Integer, Integer> codigos = Rafaga.lanzar(50, i -> {
+			var r = api.pagar(ana, id, "APROBADO");
+			if (r.estado() != 200) {
+				motivos.add(r.cuerpo().get("detail").asString());
+			}
+			return r;
+		});
+
+		assertThat(codigos).isEqualTo(Map.of(200, 1, 409, 49));
+		// Este mensaje sale del bloqueo; si lo frenara el indice unico, seria otro.
+		assertThat(motivos).containsExactly("La reserva ya está pagada");
+		assertThat(pagos(id)).containsExactly("APROBADO");
+	}
+
+	@Test
+	void cancelarUnaReservaPagadaLaReembolsa() {
+		String ana = api.cliente("ana");
+		long id = retener(ana, api.habitacionNueva());
+		api.pagar(ana, id, "APROBADO");
+
+		assertThat(api.post("/reservas/" + id + "/cancelar", ana, Map.of()).estado()).isEqualTo(200);
+
+		assertThat(pagos(id)).containsExactly("REEMBOLSADO");
+		assertThat(api.pagar(ana, id, "APROBADO").estado()).isEqualTo(409);
+	}
+
 	// --- Seguridad
 
 	@Test
@@ -145,7 +237,8 @@ class ReservasApiTest {
 		assertThat(api.get("/reservas", luis).cuerpo()).isEmpty();
 		assertThat(api.get("/reservas/" + id, luis).estado()).isEqualTo(404);
 		assertThat(api.post("/reservas/" + id + "/cancelar", luis, Map.of()).estado()).isEqualTo(404);
-		assertThat(api.get("/reservas/" + id, ana).cuerpo().get("estado").asString()).isEqualTo("CONFIRMADA");
+		assertThat(api.pagar(luis, id, "APROBADO").estado()).isEqualTo(404);
+		assertThat(api.get("/reservas/" + id, ana).cuerpo().get("estado").asString()).isEqualTo("PENDIENTE");
 		assertThat(api.get("/reservas/" + id, api.admin()).estado()).isEqualTo(200);
 	}
 
@@ -184,7 +277,7 @@ class ReservasApiTest {
 		var rutas = docs.cuerpo().get("paths");
 		assertThat(rutas.propertyNames()).containsExactlyInAnyOrder("/auth/registro", "/auth/login",
 				"/habitaciones/disponibles", "/habitaciones", "/reservas", "/reservas/{id}",
-				"/reservas/{id}/cancelar");
+				"/reservas/{id}/cancelar", "/reservas/{id}/pagar");
 		// Una lista vacia anula el requisito global de token.
 		assertThat(docs.cuerpo().get("security").get(0).has("token")).isTrue();
 		assertThat(rutas.get("/auth/login").get("post").get("security")).isEmpty();
@@ -198,6 +291,22 @@ class ReservasApiTest {
 		assertThat(pagina.statusCode()).isEqualTo(200);
 	}
 
+	private long retener(String token, long habitacion) {
+		return api.reservar(token, habitacion, LUNES, LUNES.plusDays(2)).cuerpo().get("id").asLong();
+	}
+
+	private void agotarPlazo(long reserva) {
+		jdbc.sql("UPDATE reserva SET vence_en = clock_timestamp() WHERE id = ?").param(reserva).update();
+	}
+
+	private String estado(String token, long reserva) {
+		return api.get("/reservas/" + reserva, token).cuerpo().get("estado").asString();
+	}
+
+	private List<String> pagos(long reserva) {
+		return jdbc.sql("SELECT estado FROM pago WHERE reserva_id = ?").param(reserva).query(String.class).list();
+	}
+
 	private boolean disponible(long habitacion, LocalDate entrada, LocalDate salida) {
 		return api.get("/habitaciones/disponibles?entrada=" + entrada + "&salida=" + salida, null)
 			.cuerpo()
@@ -205,8 +314,8 @@ class ReservasApiTest {
 			.anyMatch(h -> h.get("id").asLong() == habitacion);
 	}
 
-	private long confirmadas(long habitacion) {
-		return jdbc.sql("SELECT count(*) FROM reserva WHERE habitacion_id = ? AND estado = 'CONFIRMADA'")
+	private long activas(long habitacion) {
+		return jdbc.sql("SELECT count(*) FROM reserva WHERE habitacion_id = ? AND estado IN ('PENDIENTE', 'CONFIRMADA')")
 			.param(habitacion)
 			.query(Long.class)
 			.single();

@@ -1,6 +1,7 @@
 package com.hotel.reservas.reserva;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -40,22 +41,26 @@ public class Reserva {
 
 	private Instant creadaEn;
 
+	private Instant venceEn;
+
 	protected Reserva() {
 	}
 
-	Reserva(Habitacion habitacion, Usuario usuario, LocalDate entrada, LocalDate salida) {
+	Reserva(Habitacion habitacion, Usuario usuario, LocalDate entrada, LocalDate salida, Instant ahora,
+			Duration plazo) {
 		this.habitacion = habitacion;
 		this.usuario = usuario;
 		this.entrada = entrada;
 		this.salida = salida;
 		this.precioTotal = habitacion.getPrecioNoche()
 			.multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(entrada, salida)));
-		this.estado = EstadoReserva.CONFIRMADA;
-		this.creadaEn = Instant.now();
+		this.estado = EstadoReserva.PENDIENTE;
+		this.creadaEn = ahora;
+		this.venceEn = ahora.plus(plazo);
 	}
 
-	void cancelar() {
-		this.estado = EstadoReserva.CANCELADA;
+	void pasarA(EstadoReserva nuevo) {
+		this.estado = nuevo;
 	}
 
 	public Long getId() {
@@ -84,6 +89,10 @@ public class Reserva {
 
 	public EstadoReserva getEstado() {
 		return estado;
+	}
+
+	public Instant getVenceEn() {
+		return venceEn;
 	}
 
 	public Instant getCreadaEn() {

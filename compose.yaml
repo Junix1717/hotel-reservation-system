@@ -8,6 +8,7 @@ x-app: &app
     DB_USER: hotel
     DB_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
     JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env}
+    PAGO_PLAZO: ${PAGO_PLAZO:-5m}
     ADMIN_EMAIL: ${ADMIN_EMAIL:-}
     ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
   depends_on:

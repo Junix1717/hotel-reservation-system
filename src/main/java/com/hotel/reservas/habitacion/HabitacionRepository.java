@@ -1,5 +1,6 @@
 package com.hotel.reservas.habitacion;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -23,11 +24,11 @@ public interface HabitacionRepository extends JpaRepository<Habitacion, Long> {
 			  and not exists (
 			    select 1 from Reserva r
 			    where r.habitacion = h
-			      and r.estado <> com.hotel.reservas.reserva.EstadoReserva.CANCELADA
+			      and (r.estado = CONFIRMADA or (r.estado = PENDIENTE and r.venceEn > :ahora))
 			      and r.entrada < :salida
 			      and r.salida > :entrada)
 			order by h.numero
 			""")
-	List<Habitacion> buscarDisponibles(LocalDate entrada, LocalDate salida, int capacidad);
+	List<Habitacion> buscarDisponibles(LocalDate entrada, LocalDate salida, int capacidad, Instant ahora);
 
 }
