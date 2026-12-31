@@ -3,7 +3,7 @@
 API de reservas que nunca vende la misma habitación dos veces, aunque Ana, Luis y Sofía la pidan
 a la vez y sus solicitudes lleguen a instancias distintas.
 
-Java 21 · Spring Boot 4 · PostgreSQL 17 · Flyway · Testcontainers · nginx · Prometheus
+Java 21 · Spring Boot 4 · PostgreSQL 17 · Flyway · Testcontainers · React · nginx · Prometheus
 
 ## La prueba
 
@@ -70,7 +70,7 @@ bash scripts/prueba-concurrencia.sh
 ```
 
 - Documentación interactiva (Swagger): <http://localhost:8080/swagger-ui/index.html>
-- API: <http://localhost:8080>
+- Web: <http://localhost:8080>
 - Prometheus: <http://localhost:9090>
 
 La cabecera `X-Instancia` de cada respuesta indica qué instancia la atendió.
@@ -80,6 +80,22 @@ Para ejecutar las pruebas necesitas Java 21 y Docker:
 ```bash
 ./mvnw test
 ```
+
+## Web
+
+La web, en [`web/`](web), permite buscar habitaciones, crear una cuenta, reservar y cancelar. Si otra
+persona se adelanta, lo explica y muestra las habitaciones que siguen libres. nginx la sirve desde el
+mismo origen que la API.
+
+Para modificarla con recarga automática necesitas Node 24 y el sistema en marcha:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Sus pruebas se ejecutan con `npm test`.
 
 ## API
 
@@ -113,4 +129,4 @@ El primer `ADMIN` se crea al arrancar con `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
 
 ## Fuera del MVP
 
-Pagos, correos y frontend.
+Pagos y correos. Las habitaciones nuevas se dan de alta desde la API, no desde la web.

@@ -1,0 +1,368 @@
+:root {
+  color-scheme: light dark;
+  --fondo: light-dark(#edf1f2, #12191c);
+  --superficie: light-dark(#ffffff, #1b2529);
+  --tinta: light-dark(#17262c, #e6edef);
+  --tenue: light-dark(#52656d, #9db0b7);
+  --linea: light-dark(#ccd6d9, #34434a);
+  --borde-campo: light-dark(#73868e, #74878f);
+  /* El granate de los llaveros de hotel. */
+  --llave: light-dark(#9d2f3f, #b43f50);
+  --enlace: light-dark(#8f2738, #f0a0aa);
+  --exito: light-dark(#e0f0e6, #1c3a29);
+  --error: light-dark(#fbe6e6, #472328);
+  font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+  background: var(--fondo);
+  color: var(--tinta);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+h3 {
+  font-size: 1.125rem;
+}
+
+a {
+  color: var(--enlace);
+}
+
+:focus-visible {
+  outline: 3px solid var(--enlace);
+  outline-offset: 2px;
+}
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 2rem;
+  padding: 0.75rem max(1rem, calc((100% - 60rem) / 2));
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linea);
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+nav a {
+  padding: 0.5rem 0;
+  color: var(--tenue);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+nav a:hover {
+  color: var(--tinta);
+}
+
+nav a[aria-current] {
+  color: var(--tinta);
+  border-color: var(--llave);
+}
+
+.usuario {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.email {
+  overflow: hidden;
+  max-width: 14rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tenue);
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  justify-items: start;
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 3rem) 1rem 4rem;
+}
+
+main > * {
+  max-width: 100%;
+}
+
+main > section,
+main > ul,
+main > form,
+main > div,
+main > .aviso {
+  width: 100%;
+}
+
+main > div:empty {
+  display: none;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+small {
+  font-weight: 400;
+  color: var(--tenue);
+}
+
+input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--superficie);
+  border: 1px solid var(--borde-campo);
+  border-radius: 6px;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--llave);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover:enabled {
+  filter: brightness(1.12);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.discreto {
+  color: inherit;
+  background: transparent;
+  border-color: var(--borde-campo);
+}
+
+button.enlace {
+  min-height: 0;
+  padding: 0.25rem 0;
+  color: var(--enlace);
+  background: none;
+  text-decoration: underline;
+  text-align: left;
+}
+
+.busqueda {
+  display: grid;
+  grid-template-columns: 1fr 1fr 7rem auto;
+  gap: 1rem;
+  align-items: end;
+  padding: 1.25rem;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+}
+
+.secundario {
+  color: var(--tenue);
+}
+
+.aviso {
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+}
+
+.aviso.exito {
+  background: var(--exito);
+}
+
+.aviso.error {
+  background: var(--error);
+}
+
+.habitaciones {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+main > .habitaciones {
+  margin: 0;
+}
+
+.habitacion {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+}
+
+.habitacion h2 {
+  font-size: 1.0625rem;
+}
+
+/* El número va en un llavero: es lo que se busca en la puerta. */
+.placa {
+  display: grid;
+  place-items: end center;
+  min-width: 4rem;
+  height: 4.75rem;
+  padding: 0 0.625rem 0.625rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: radial-gradient(circle at 50% 1.25rem, var(--superficie) 0.3rem, transparent 0.35rem), var(--llave);
+  clip-path: polygon(50% 0, 100% 1.1rem, 100% 100%, 0 100%, 0 1.1rem);
+  border-radius: 0 0 8px 8px;
+}
+
+.importe {
+  display: grid;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.importe strong {
+  font-size: 1.25rem;
+}
+
+.cancelada .placa {
+  background-color: var(--borde-campo);
+}
+
+.cancelada h2,
+.cancelada strong {
+  color: var(--tenue);
+  text-decoration: line-through;
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+dialog {
+  width: min(24rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  color: inherit;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+}
+
+dialog::backdrop {
+  background: rgb(10 20 24 / 0.55);
+}
+
+dialog form {
+  display: grid;
+  gap: 1rem;
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 44rem) {
+  .busqueda {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .busqueda button,
+  .habitacion > button,
+  .habitacion > .acciones {
+    grid-column: 1 / -1;
+  }
+
+  .habitacion {
+    grid-template-columns: auto 1fr;
+    padding: 1rem;
+  }
+
+  .importe {
+    grid-column: 1 / -1;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 0.75rem;
+    text-align: left;
+  }
+
+  .cabecera nav {
+    order: 3;
+    width: 100%;
+  }
+
+  .email {
+    max-width: 9rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .busqueda {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem;
+  }
+
+  /* No cabe junto a la marca; "Salir" ya indica que hay sesión. */
+  .email {
+    display: none;
+  }
+}
