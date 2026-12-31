@@ -69,6 +69,7 @@ docker compose up -d --build --wait
 bash scripts/prueba-concurrencia.sh
 ```
 
+- Documentación interactiva (Swagger): <http://localhost:8080/swagger-ui/index.html>
 - API: <http://localhost:8080>
 - Prometheus: <http://localhost:9090>
 
@@ -81,6 +82,9 @@ Para ejecutar las pruebas necesitas Java 21 y Docker:
 ```
 
 ## API
+
+Puedes probarla desde el navegador con Swagger: crea una cuenta, inicia sesión, pulsa **Authorize** y
+pega el token.
 
 | Método y ruta | Acceso | Qué hace |
 |---|---|---|
