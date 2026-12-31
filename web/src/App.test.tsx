@@ -15,7 +15,9 @@ const reserva = {
   salida: "2090-07-03",
   precioTotal: 360,
   estado: "CONFIRMADA",
+  segundosParaPagar: null,
 };
+const pendiente = { ...reserva, estado: "PENDIENTE", segundosParaPagar: 300 };
 
 type Respuesta = [estado: number, cuerpo: unknown];
 
@@ -38,7 +40,8 @@ test("quien no ha entrado crea una cuenta y la reserva continúa sola", async ()
     "/habitaciones/disponibles": [[200, [doble, suite]], [200, [doble]]],
     "/auth/registro": [[201, {}]],
     "/auth/login": [[200, { token: token() }]],
-    "/reservas": [[201, reserva]],
+    "/reservas": [[201, pendiente]],
+    "/reservas/9/pagar": [[200, reserva]],
   });
   render(<App />);
   await userEvent.click(await boton("Buscar"));
@@ -51,7 +54,10 @@ test("quien no ha entrado crea una cuenta y la reserva continúa sola", async ()
   await userEvent.type(screen.getByLabelText(/Contraseña/), "clave-de-prueba");
   await userEvent.click(await boton("Crear cuenta"));
 
-  expect(await screen.findByText(/Habitación 301 reservada/)).toBeTruthy();
+  expect(await screen.findByRole("timer")).toBeTruthy();
+  await userEvent.click(await boton(/^Pagar 360/));
+
+  expect(await screen.findByText(/Pago aprobado. Habitación 301 reservada/)).toBeTruthy();
   expect(await screen.findByText("1 habitación libre")).toBeTruthy();
   const [, opciones] = llamadas("/reservas")[0]!;
   expect(JSON.parse(String(opciones?.body)).habitacionId).toBe(5);
@@ -104,4 +110,32 @@ test("si la sesión caduca, vuelve a pedirla y carga las reservas", async () => 
 
   expect(await screen.findByText(/Reserva n.º 9/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Todas las reservas" })).toBeTruthy();
+});
+
+test("un pago rechazado devuelve la habitación a la lista", async () => {
+  guardarSesion(crearSesion(token(), "ana@hotel.test"));
+  simularApi({
+    "/habitaciones/disponibles": [[200, [suite]], [200, []], [200, [suite]]],
+    "/reservas": [[201, pendiente]],
+    "/reservas/9/pagar": [[402, { detail: "El pago se rechazó y la habitación queda libre" }]],
+  });
+  render(<App />);
+  await userEvent.click(await boton("Buscar"));
+  await userEvent.click(await boton("Reservar habitación 301"));
+  await userEvent.click(await boton("Simular un pago rechazado"));
+
+  expect(await screen.findByText(/El pago se rechazó/)).toBeTruthy();
+  expect(await boton("Reservar habitación 301")).toBeTruthy();
+});
+
+test("cuando se agota el plazo ya no deja pagar", async () => {
+  guardarSesion(crearSesion(token(), "ana@hotel.test"));
+  location.hash = "#reservas";
+  simularApi({ "/reservas": [[200, [{ ...pendiente, segundosParaPagar: 2 }]]] });
+  render(<App />);
+  await userEvent.click(await boton("Pagar reserva 9"));
+  expect(await boton(/^Pagar 360/)).toBeTruthy();
+
+  expect(await screen.findByText(/Se agotó el tiempo/, {}, { timeout: 4000 })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Pagar 360/ })).toBeNull();
 });

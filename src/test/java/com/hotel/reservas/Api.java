@@ -36,6 +36,10 @@ record Api(int puerto) {
 				Map.of("habitacionId", habitacion, "entrada", entrada.toString(), "salida", salida.toString()));
 	}
 
+	Respuesta pagar(String token, long reserva, String resultado) {
+		return post("/reservas/" + reserva + "/pagar", token, Map.of("resultado", resultado));
+	}
+
 	/** Registra un cliente nuevo y devuelve su token. */
 	String cliente(String nombre) {
 		String email = nombre + "-" + UUID.randomUUID() + "@hotel.test";

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import type { ConSesion } from "./App";
-import { api, ErrorApi, mensajeDe, type Fechas, type Habitacion } from "./api";
+import { api, ErrorApi, mensajeDe, type Fechas, type Habitacion, type Reserva } from "./api";
 import { contar, fechaLarga, hoy, noches, precio, sumarDias } from "./formato";
+import { Pago, type Aviso } from "./Pago";
 import type { Sesion } from "./sesion";
 
 /** Los resultados guardan su propia búsqueda: cambiar el formulario no altera lo que se reserva. */
@@ -11,11 +12,6 @@ interface Resultado {
   habitaciones: Habitacion[];
 }
 
-interface Aviso {
-  tipo: "exito" | "error";
-  texto: string;
-}
-
 export function Buscar({ conSesion }: { conSesion: ConSesion }) {
   const [entrada, setEntrada] = useState(() => sumarDias(hoy(), 1));
   const [salida, setSalida] = useState(() => sumarDias(hoy(), 3));
@@ -23,6 +19,7 @@ export function Buscar({ conSesion }: { conSesion: ConSesion }) {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [porPagar, setPorPagar] = useState<{ sesion: Sesion; reserva: Reserva } | null>(null);
 
   async function cargar(fechas: Fechas, cuantas: number) {
     setResultado({ fechas, personas: cuantas, habitaciones: await api.disponibles(fechas, cuantas) });
@@ -46,11 +43,7 @@ export function Buscar({ conSesion }: { conSesion: ConSesion }) {
     setAviso(null);
     setOcupado(true);
     try {
-      await api.reservar(sesion.token, habitacion.id, fechas);
-      setAviso({
-        tipo: "exito",
-        texto: `Habitación ${habitacion.numero} reservada del ${fechaLarga(fechas.entrada)} al ${fechaLarga(fechas.salida)}.`,
-      });
+      setPorPagar({ sesion, reserva: await api.reservar(sesion.token, habitacion.id, fechas) });
     } catch (e) {
       if (e instanceof ErrorApi && e.estado === 401) {
         setOcupado(false);
@@ -69,9 +62,16 @@ export function Buscar({ conSesion }: { conSesion: ConSesion }) {
         return;
       }
     }
-    // Reservada por ti o por otra persona, la habitación ya no está libre.
+    // Retenida por ti o por otra persona, la habitación ya no está libre.
     await cargar(fechas, cuantas).catch(() => setResultado(null));
     setOcupado(false);
+  }
+
+  function cerrarPago(nuevo: Aviso | null) {
+    setPorPagar(null);
+    setAviso(nuevo);
+    // Si no se pagó, la habitación puede volver a estar libre.
+    if (resultado) cargar(resultado.fechas, resultado.personas).catch(() => setResultado(null));
   }
 
   return (
@@ -171,6 +171,26 @@ export function Buscar({ conSesion }: { conSesion: ConSesion }) {
             })}
           </ul>
         </section>
+      )}
+
+      {porPagar && (
+        <Pago
+          {...porPagar}
+          alTerminar={cerrarPago}
+          alCaducarSesion={() => {
+            const { reserva } = porPagar;
+            setPorPagar(null);
+            conSesion((sesion) => setPorPagar({ sesion, reserva }), { caducada: true });
+          }}
+          alCerrar={() => {
+            const vencida = (porPagar.reserva.limite ?? 0) <= Date.now();
+            cerrarPago(
+              vencida
+                ? null
+                : { tipo: "exito", texto: `La habitación ${porPagar.reserva.habitacion} sigue guardada unos minutos, pendiente de pago.` },
+            );
+          }}
+        />
       )}
     </>
   );

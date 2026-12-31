@@ -307,9 +307,14 @@ dialog::backdrop {
   background: rgb(10 20 24 / 0.55);
 }
 
-dialog form {
+dialog form,
+.pago {
   display: grid;
   gap: 1rem;
+}
+
+.tiempo {
+  font-variant-numeric: tabular-nums;
 }
 
 .oculto {

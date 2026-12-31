@@ -52,13 +52,45 @@ sequenceDiagram
    EXCLUDE USING gist (
        habitacion_id WITH =,
        daterange(entrada, salida) WITH &&
-   ) WHERE (estado <> 'CANCELADA')
+   ) WHERE (estado IN ('PENDIENTE', 'CONFIRMADA'))
    ```
 
 El rango no incluye el día de salida, así que otra persona puede entrar ese mismo día.
 
 La métrica `reservas_rechazadas_total{motivo="restriccion"}` debería ser siempre 0. Si sube, algo se
 está saltando el bloqueo.
+
+## Pagos simulados
+
+Reservar retiene la habitación 5 minutos (`PAGO_PLAZO`) mientras se paga. No se mueve dinero ni se pide
+tarjeta: quien prueba la demo elige si el pago se aprueba o se rechaza.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDIENTE: reservar
+    PENDIENTE --> CONFIRMADA: pago aprobado
+    PENDIENTE --> RECHAZADA: pago rechazado
+    PENDIENTE --> VENCIDA: plazo agotado
+    PENDIENTE --> CANCELADA: cancelar
+    CONFIRMADA --> CANCELADA: cancelar y reembolsar
+```
+
+Solo `PENDIENTE` y `CONFIRMADA` ocupan la habitación. El caso difícil es que Ana pague justo cuando vence
+su plazo y Luis intente quedarse la habitación desde otra instancia:
+
+- **Una fila, un turno.** Pagar, cancelar y vencer bloquean la fila de la reserva, así que solo una de esas
+  operaciones la cambia a la vez.
+- **Un solo reloj.** El plazo se compara con `clock_timestamp()` de PostgreSQL, no con la hora de cada
+  instancia.
+- **Sin depender de una tarea.** Quien reserva libera antes las retenciones caducadas. La limpieza
+  periódica solo actualiza lo que se ve en los listados.
+- **Segunda defensa.** Un índice único impide cobrar dos veces la misma reserva.
+
+`DosInstanciasTest` repite esa carrera 40 veces y comprueba que la habitación acaba siendo de uno solo y que
+no se cobra a quien la pierde. Sin el bloqueo, la prueba falla.
+
+El cobro simulado es inmediato y cabe en la transacción. Con una pasarela real, la llamada tendría que ir
+fuera, con una clave de idempotencia y un reembolso si el plazo venciera entretanto.
 
 ## Ponerlo en marcha
 
@@ -83,7 +115,7 @@ Para ejecutar las pruebas necesitas Java 21 y Docker:
 
 ## Web
 
-La web, en [`web/`](web), permite buscar habitaciones, crear una cuenta, reservar y cancelar. Si otra
+La web, en [`web/`](web), permite buscar habitaciones, crear una cuenta, reservar, pagar y cancelar. Si otra
 persona se adelanta, lo explica y muestra las habitaciones que siguen libres. nginx la sirve desde el
 mismo origen que la API.
 
@@ -108,10 +140,11 @@ pega el token.
 | `POST /auth/login` | Público | Devuelve un token JWT |
 | `GET /habitaciones/disponibles?entrada=&salida=&capacidad=` | Público | Busca habitaciones libres |
 | `POST /habitaciones` | `ADMIN` | Da de alta una habitación |
-| `POST /reservas` | Con sesión | Reserva: `201`, o `409` si está ocupada |
+| `POST /reservas` | Con sesión | Retiene la habitación: `201`, o `409` si está ocupada |
+| `POST /reservas/{id}/pagar` | Con sesión | Paga (simulado): `200`, `402` si se rechaza o `409` fuera de plazo |
 | `GET /reservas?page=&size=` | Con sesión | Lista las propias; `ADMIN` ve todas |
 | `GET /reservas/{id}` | Con sesión | Consulta una reserva |
-| `POST /reservas/{id}/cancelar` | Con sesión | Cancela y libera las fechas |
+| `POST /reservas/{id}/cancelar` | Con sesión | Cancela, libera las fechas y reembolsa |
 
 Una reserva ajena responde `404`, igual que una inexistente. Los errores usan `application/problem+json`.
 
@@ -129,4 +162,4 @@ El primer `ADMIN` se crea al arrancar con `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
 
 ## Fuera del MVP
 
-Pagos y correos. Las habitaciones nuevas se dan de alta desde la API, no desde la web.
+Pagos reales y correos. Las habitaciones nuevas se dan de alta desde la API, no desde la web.

@@ -2,7 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import type { ConSesion } from "./App";
 import { api, ErrorApi, mensajeDe, RESERVAS_POR_PAGINA, type Reserva } from "./api";
 import { contar, fechaLarga, hoy, noches, precio } from "./formato";
+import { minutos, useCuentaAtras } from "./CuentaAtras";
+import { Pago, type Aviso } from "./Pago";
 import type { Sesion } from "./sesion";
+
+const ESTADOS: Record<Reserva["estado"], string> = {
+  PENDIENTE: "Pendiente de pago",
+  CONFIRMADA: "Confirmada",
+  CANCELADA: "Cancelada",
+  VENCIDA: "No se pagó a tiempo",
+  RECHAZADA: "Pago rechazado",
+};
 
 interface Props {
   sesion: Sesion | null;
@@ -16,6 +26,8 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
   const [porCancelar, setPorCancelar] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [porPagar, setPorPagar] = useState<Reserva | null>(null);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
 
   const alFallar = useCallback(
     (e: unknown) => {
@@ -68,6 +80,7 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
 
   async function cancelar(token: string, id: number) {
     setError("");
+    setAviso(null);
     setOcupado(true);
     try {
       const cancelada = await api.cancelar(token, id);
@@ -83,6 +96,7 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
   return (
     <>
       <h1>{titulo}</h1>
+      <div aria-live="polite">{aviso && <p className={`aviso ${aviso.tipo}`}>{aviso.texto}</p>}</div>
       {error && (
         <p className="aviso error" role="alert">
           {error}{" "}
@@ -101,9 +115,9 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
       )}
       <ul className="habitaciones" aria-busy={ocupado}>
         {reservas?.map((r) => {
-          const cancelada = r.estado === "CANCELADA";
+          const activa = r.estado === "PENDIENTE" || r.estado === "CONFIRMADA";
           return (
-            <li key={r.id} className={cancelada ? "habitacion cancelada" : "habitacion"}>
+            <li key={r.id} className={activa ? "habitacion" : "habitacion cancelada"}>
               <span className="placa" aria-hidden="true">
                 {r.habitacion}
               </span>
@@ -113,14 +127,15 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
                   {fechaLarga(r.entrada)} a {fechaLarga(r.salida)}
                 </h2>
                 <p className="secundario">
-                  {cancelada ? "Cancelada" : "Confirmada"} · Reserva n.º {r.id}
+                  {ESTADOS[r.estado]}
+                  {r.limite && <Restante limite={r.limite} />} · Reserva n.º {r.id}
                 </p>
               </div>
               <p className="importe">
                 <strong>{precio(r.precioTotal)}</strong>
                 <span className="secundario">{contar(noches(r.entrada, r.salida), "noche", "noches")}</span>
               </p>
-              {!cancelada &&
+              {activa &&
                 r.salida > hoy() &&
                 (porCancelar === r.id ? (
                   <div className="acciones">
@@ -132,13 +147,20 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
                     </button>
                   </div>
                 ) : (
-                  <button
-                    className="discreto"
-                    aria-label={`Cancelar reserva ${r.id}`}
-                    onClick={() => setPorCancelar(r.id)}
-                  >
-                    Cancelar
-                  </button>
+                  <div className="acciones">
+                    {r.estado === "PENDIENTE" && (
+                      <button aria-label={`Pagar reserva ${r.id}`} onClick={() => setPorPagar(r)}>
+                        Pagar
+                      </button>
+                    )}
+                    <button
+                      className="discreto"
+                      aria-label={`Cancelar reserva ${r.id}`}
+                      onClick={() => setPorCancelar(r.id)}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
                 ))}
             </li>
           );
@@ -149,6 +171,24 @@ export function Reservas({ sesion, titulo, conSesion }: Props) {
           Ver más reservas
         </button>
       )}
+      {porPagar && (
+        <Pago
+          sesion={sesion}
+          reserva={porPagar}
+          alTerminar={(resultado) => {
+            setPorPagar(null);
+            setAviso(resultado);
+            void cargar(sesion.token, 0);
+          }}
+          alCaducarSesion={() => conSesion(() => {}, { caducada: true })}
+          alCerrar={() => setPorPagar(null)}
+        />
+      )}
     </>
   );
+}
+
+function Restante({ limite }: { limite: number }) {
+  const segundos = useCuentaAtras(limite);
+  return <span className="tiempo">{segundos > 0 ? ` · quedan ${minutos(segundos)}` : " · plazo agotado"}</span>;
 }

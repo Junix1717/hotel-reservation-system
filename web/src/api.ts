@@ -13,7 +13,16 @@ export interface Reserva {
   entrada: string;
   salida: string;
   precioTotal: number;
-  estado: "CONFIRMADA" | "CANCELADA";
+  estado: "PENDIENTE" | "CONFIRMADA" | "CANCELADA" | "VENCIDA" | "RECHAZADA";
+  /** Momento, según este dispositivo, en que se agota el plazo. Solo si está pendiente de pago. */
+  limite?: number;
+}
+
+type ReservaRecibida = Reserva & { segundosParaPagar: number | null };
+
+/** La API envía los segundos que quedan, así no importa que el reloj del dispositivo vaya mal. */
+function conLimite({ segundosParaPagar, ...reserva }: ReservaRecibida): Reserva {
+  return segundosParaPagar == null ? reserva : { ...reserva, limite: Date.now() + segundosParaPagar * 1000 };
 }
 
 export interface Fechas {
@@ -78,10 +87,17 @@ export const api = {
     ),
 
   reservar: (token: string, habitacionId: number, { entrada, salida }: Fechas) =>
-    pedir<Reserva>("/reservas", { token, cuerpo: { habitacionId, entrada, salida } }),
+    pedir<ReservaRecibida>("/reservas", { token, cuerpo: { habitacionId, entrada, salida } }).then(conLimite),
 
   reservas: (token: string, pagina: number) =>
-    pedir<Reserva[]>(`/reservas?page=${pagina}&size=${RESERVAS_POR_PAGINA}`, { token }),
+    pedir<ReservaRecibida[]>(`/reservas?page=${pagina}&size=${RESERVAS_POR_PAGINA}`, { token }).then((r) =>
+      r.map(conLimite),
+    ),
 
-  cancelar: (token: string, id: number) => pedir<Reserva>(`/reservas/${id}/cancelar`, { token, cuerpo: {} }),
+  /** Pago simulado: quien prueba la demo elige el resultado. */
+  pagar: (token: string, id: number, resultado: "APROBADO" | "RECHAZADO") =>
+    pedir<ReservaRecibida>(`/reservas/${id}/pagar`, { token, cuerpo: { resultado } }).then(conLimite),
+
+  cancelar: (token: string, id: number) =>
+    pedir<ReservaRecibida>(`/reservas/${id}/cancelar`, { token, cuerpo: {} }).then(conLimite),
 };

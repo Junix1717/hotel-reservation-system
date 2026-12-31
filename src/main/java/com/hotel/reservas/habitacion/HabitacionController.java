@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.hotel.reservas.Reloj;
 import com.hotel.reservas.error.NegocioException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -37,8 +38,11 @@ class HabitacionController {
 
 	private final HabitacionRepository habitaciones;
 
-	HabitacionController(HabitacionRepository habitaciones) {
+	private final Reloj reloj;
+
+	HabitacionController(HabitacionRepository habitaciones, Reloj reloj) {
 		this.habitaciones = habitaciones;
+		this.reloj = reloj;
 	}
 
 	@Operation(summary = "Busca habitaciones libres")
@@ -54,7 +58,7 @@ class HabitacionController {
 		if (!entrada.isBefore(salida)) {
 			throw new NegocioException(HttpStatus.BAD_REQUEST, "La salida debe ser posterior a la entrada");
 		}
-		return habitaciones.buscarDisponibles(entrada, salida, capacidad)
+		return habitaciones.buscarDisponibles(entrada, salida, capacidad, reloj.ahora())
 			.stream()
 			.map(HabitacionRespuesta::de)
 			.toList();
