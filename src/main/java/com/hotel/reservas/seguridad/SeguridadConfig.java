@@ -37,6 +37,8 @@ class SeguridadConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, "/habitaciones/disponibles")
 				.permitAll()
+				.requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
+				.permitAll()
 				// El gateway no publica /actuator; solo es accesible desde la red interna.
 				.requestMatchers("/actuator/health/**", "/actuator/prometheus", "/error")
 				.permitAll()

@@ -1,5 +1,9 @@
 package com.hotel.reservas;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -169,6 +173,29 @@ class ReservasApiTest {
 			.isEqualTo(401);
 		assertThat(api.post("/auth/login", null, Map.of("email", "nadie@hotel.test", "password", "x")).estado())
 			.isEqualTo(401);
+	}
+
+	// --- Documentacion
+
+	@Test
+	void laDocumentacionEsPublicaEIndicaQueExigeToken() throws Exception {
+		var docs = api.get("/v3/api-docs", null);
+		assertThat(docs.estado()).isEqualTo(200);
+		var rutas = docs.cuerpo().get("paths");
+		assertThat(rutas.propertyNames()).containsExactlyInAnyOrder("/auth/registro", "/auth/login",
+				"/habitaciones/disponibles", "/habitaciones", "/reservas", "/reservas/{id}",
+				"/reservas/{id}/cancelar");
+		// Una lista vacia anula el requisito global de token.
+		assertThat(docs.cuerpo().get("security").get(0).has("token")).isTrue();
+		assertThat(rutas.get("/auth/login").get("post").get("security")).isEmpty();
+		assertThat(rutas.get("/reservas").get("post").has("security")).isFalse();
+		assertThat(rutas.get("/reservas").get("post").get("responses").propertyNames())
+			.containsExactlyInAnyOrder("201", "400", "401", "404", "409");
+
+		var pagina = HttpClient.newHttpClient()
+			.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + "/swagger-ui/index.html")).build(),
+					BodyHandlers.discarding());
+		assertThat(pagina.statusCode()).isEqualTo(200);
 	}
 
 	private boolean disponible(long habitacion, LocalDate entrada, LocalDate salida) {
