@@ -34,3 +34,7 @@ build/
 
 ### Secretos ###
 .env
+
+### Web ###
+node_modules/
+dist/
